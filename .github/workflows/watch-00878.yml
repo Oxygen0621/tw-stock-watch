@@ -1,0 +1,48 @@
+name: watch-00878
+on:
+  schedule:
+    - cron: "*/5 1-4 * * 1-5"      # 09:00-12:55 Taipei
+    - cron: "0-35/5 5 * * 1-5"     # 13:00-13:35 Taipei
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "no Discord send, no state write"
+        type: boolean
+        default: true
+      anytime:
+        description: "ignore trading-hours/date checks"
+        type: boolean
+        default: false
+      fake_pct:
+        description: "fake pct to test band logic (optional)"
+        required: false
+        default: ""
+concurrency:
+  group: watch-00878
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: poll
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+        run: |
+          ARGS=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            [ "${{ inputs.dry_run }}" = "true" ] && ARGS="$ARGS --dry-run"
+            [ "${{ inputs.anytime }}" = "true" ] && ARGS="$ARGS --anytime"
+            [ -n "${{ inputs.fake_pct }}" ] && ARGS="$ARGS --fake-pct ${{ inputs.fake_pct }}"
+          fi
+          python3 watch.py $ARGS
+      - name: save state
+        run: |
+          if [ -n "$(git status --porcelain state.json)" ]; then
+            git config user.name "watch-bot"; git config user.email "watch-bot@users.noreply.github.com"
+            git add state.json; git commit -qm "state"; git pull -q --rebase; git push -q
+          fi
